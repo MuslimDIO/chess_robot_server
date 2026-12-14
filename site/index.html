@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16171b">
+<title>Robot Chess</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♞</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Symbols+2&display=block&text=%E2%99%9A%E2%99%9B%E2%99%9C%E2%99%9D%E2%99%9E%E2%99%9F">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">♞&#xFE0E;</span> Robot Chess</div>
+  <div class="conn" id="conn"><span class="dot"></span><span id="connText">connecting…</span></div>
+</header>
+
+<main>
+  <section class="view card center" id="vWait">
+    <div class="big-glyph">♚&#xFE0E;</div>
+    <h1 id="waitTitle">Connecting…</h1>
+    <p class="dim" id="waitText">Reaching the robot.</p>
+  </section>
+
+  <section class="view card center" id="vBusy">
+    <div class="big-glyph">♚&#xFE0E;</div>
+    <h1>There's a game in progress right now</h1>
+    <p class="dim">Only one game can be played on the robot at a time. Would you like to spectate?</p>
+    <button class="btn primary wide" id="btnSpectate">Spectate</button>
+  </section>
+
+  <section class="view card" id="vLobby">
+    <h1>Play the robot</h1>
+    <p class="dim">You play White, standing at the board. The robot plays Black. Make your move on the real board,
+      take your hand away, then press <b>DONE</b> on this phone.</p>
+    <div class="field">
+      <div class="label">Difficulty</div>
+      <div class="chips" id="chipLevel">
+        <button data-v="Beginner">Beginner</button><button data-v="Easy">Easy</button>
+        <button data-v="Medium" class="on">Medium</button><button data-v="Hard">Hard</button>
+        <button data-v="Expert">Expert</button>
+      </div>
+    </div>
+    <div class="field">
+      <div class="label">Your time</div>
+      <div class="chips" id="chipMin">
+        <button data-v="5">5 min</button><button data-v="10" class="on">10 min</button>
+        <button data-v="15">15 min</button><button data-v="30">30 min</button>
+      </div>
+    </div>
+    <div class="field">
+      <div class="label">Added per move</div>
+      <div class="chips" id="chipInc">
+        <button data-v="0" class="on">none</button><button data-v="2">+2 s</button>
+        <button data-v="5">+5 s</button><button data-v="10">+10 s</button>
+      </div>
+    </div>
+    <p class="note" id="lobbyNote">Set up the pieces in the start position first: the camera checks the board when
+      you press START.</p>
+    <button class="btn primary wide xl" id="btnStart">START</button>
+  </section>
+
+  <section class="view" id="vGame">
+    <div class="badge" id="specBadge">Spectating · <span id="specCount">0</span> watching</div>
+
+    <div class="player robot" id="cardRobot">
+      <div class="who"><span class="pglyph">♚&#xFE0E;</span><div><div class="name">Robot</div>
+        <div class="sub" id="robotSub">Stockfish</div></div></div>
+      <div class="clock small" id="clockRobot">0:00</div>
+    </div>
+    <div class="status" id="status">waiting</div>
+    <div class="bar"><div id="progress"></div></div>
+
+    <div class="board-wrap">
+      <div class="captured" id="capRobot"></div>
+      <div class="board" id="board"></div>
+      <div class="captured" id="capYou"></div>
+      <div class="evalbar"><div id="evalFill"></div></div>
+    </div>
+
+    <div class="panel warn" id="pIssue"></div>
+    <div class="panel gold" id="pPrompt"><div id="promptText"></div>
+      <button class="btn" id="btnPromptOk">Done, continue</button></div>
+    <div class="panel bad" id="pError"></div>
+    <div class="panel warn" id="pStartIssue"><div id="startIssueText"></div>
+      <div class="row"><button class="btn" id="btnRecheck">Check again</button>
+        <button class="btn" id="btnForce">Start anyway</button>
+        <button class="btn ghost" id="btnCancel">Cancel</button></div></div>
+
+    <div class="player you" id="cardYou">
+      <div class="who"><span class="pglyph white">♚&#xFE0E;</span><div><div class="name" id="youName">You</div>
+        <div class="sub" id="hint"></div></div></div>
+      <div class="clock" id="clockYou">10:00</div>
+    </div>
+
+    <div class="actions" id="actions">
+      <button class="btn primary xl" id="btnMain">DONE</button>
+      <button class="btn danger" id="btnResign">Resign</button>
+    </div>
+
+    <div class="over card center" id="pOver">
+      <div class="label">Game over</div>
+      <h1 id="overText"></h1>
+      <button class="btn primary wide" id="btnAgain">Play the robot</button>
+    </div>
+
+    <details class="card moves" open>
+      <summary>Moves</summary>
+      <ol id="moves"></ol>
+    </details>
+    <details class="card">
+      <summary>Robot log</summary>
+      <ul class="log" id="log"></ul>
+    </details>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
