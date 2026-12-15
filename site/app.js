@@ -121,7 +121,16 @@ function renderGame(isPlayer) {
   // cards
   $("robotSub").textContent = (s.engine || "Stockfish") + (s.settings ? " · " + s.settings.level : "");
   $("youName").textContent = isPlayer ? "You" : "Player";
-  $("hint").textContent = isPlayer ? (s.hint || "") : (s.settings ? `${s.settings.minutes} min + ${s.settings.increment} s` : "");
+  // the hint comes from the laptop; in tap mode the page words it itself so it can never say "move your hand"
+  const tapHint = !sim && s.phone_move && started && !over
+    ? (myTurn ? "Tap your piece, then its square. The robot moves it for you; keep your hands off the board."
+              : (s.turn === "w" ? "The robot is moving your piece… keep your hands off the board."
+                                : "Robot's turn. Keep your hands off the board."))
+    : null;
+  $("hint").textContent = isPlayer ? (tapHint || s.hint || "") : (s.settings ? `${s.settings.minutes} min + ${s.settings.increment} s` : "");
+  // asked for tap mode but the laptop didn't switch it on: the laptop program is an old version
+  if (isPlayer && started && !over && !sim && choice.mover !== "me" && !s.phone_move && modePending === null && !("phone_move" in s))
+    $("hint").textContent = "The laptop program is out of date (no tap mode). Restart it from run_robot_chess_WEB.bat.";
   const running = s.clock ? s.clock.running : null;
   $("cardYou").classList.toggle("running", running === "white");
   $("cardRobot").classList.toggle("running", running === "black");
@@ -331,11 +340,11 @@ function showFrame(blob) {
   const url = URL.createObjectURL(blob), img = $("camImg");
   img.onload = () => { if (camUrl) URL.revokeObjectURL(camUrl); camUrl = url; };
   img.src = url; img.hidden = false; camAt = performance.now();
-  $("camNote").textContent = "Top-down view, updated about once a second.";
+  $("camNote").textContent = "Live top-down view of the board.";
 }
 $("camBox").addEventListener("toggle", () => camWatch(view && !$("vGame").hidden && $("vGame").classList.contains("show")));
 setInterval(() => {
-  if (camSent && performance.now() - camAt > 6000) {
+  if (camSent && performance.now() - camAt > 4000) {
     $("camNote").textContent = "No camera picture right now (the robot may be in simulation or the camera is busy).";
     $("camImg").hidden = true;
   }
