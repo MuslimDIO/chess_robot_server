@@ -1,8 +1,9 @@
+// Robot Chess web page: talks to the relay at /ws (same host). ?ws=ws://host:port/ws overrides it for testing.
 "use strict";
 
 const $ = (id) => document.getElementById(id);
 const GLYPH = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
-const TEXT_STYLE = "\uFE0E";
+const VS = "︎";                        // text presentation: stops phones drawing ♟ as an emoji
 const FILES = "abcdefgh";
 const START_COUNT = { P: 8, N: 2, B: 2, R: 2, Q: 1, K: 1, p: 8, n: 2, b: 2, r: 2, q: 1, k: 1 };
 const VALUE = { q: 9, r: 5, b: 3, n: 3, p: 1, k: 0 };
@@ -10,15 +11,16 @@ const VALUE = { q: 9, r: 5, b: 3, n: 3, p: 1, k: 0 };
 let leaveTimer = null;
 let ws = null, connected = false, view = null, recvAt = 0;
 let token = load("rc_token");
-let spectating = new URLSearchParams(location.search).has("watch");
-let inGame = false;
-let wasPlayer = false;
-let sel = null;
+let spectating = new URLSearchParams(location.search).has("watch");   // chose "Spectate" (or ?watch: screen/TV)
+let inGame = false;                         // currently on the game screen (stay there to show the result)
+let wasPlayer = false;                      // this phone played the game now on screen
+let sel = null;                             // selected square (simulation: tap to move)
 let retry = 1000;
 
 function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function save(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { } }
 
+// ---------------------------------------------------------------- connection
 function wsUrl() {
   const o = new URLSearchParams(location.search).get("ws");
   if (o) return o;
@@ -28,8 +30,14 @@ function wsUrl() {
 function connect() {
   setConn("connecting…", "");
   ws = new WebSocket(wsUrl());
-  ws.onopen = () => { connected = true; retry = 1000; send({ type: "hello", token }); };
-  ws.onmessage = (e) => { try { handle(JSON.parse(e.data)); } catch (err) { console.error(err); } };
+  ws.binaryType = "blob";
+  ws.onopen = () => { connected = true; retry = 1000; camSent = null; send({ type: "hello", token }); };
+  ws.onmessage = (e) => {
+    try {
+      if (typeof e.data !== "string") return showFrame(e.data);       // a camera picture
+      handle(JSON.parse(e.data));
+    } catch (err) { console.error(err); }
+  };
   ws.onclose = () => {
     connected = false;
     setConn("reconnecting…", "bad");
@@ -57,6 +65,7 @@ function handle(m) {
   }
 }
 
+// ---------------------------------------------------------------- views
 function show(id) {
   for (const v of document.querySelectorAll(".view")) v.classList.toggle("show", v.id === id);
 }
@@ -85,9 +94,15 @@ function render() {
     $("waitText").textContent = "It isn't connected right now. Keep this page open; it updates by itself.";
     return show("vWait");
   }
-  $("lobbyNote").textContent = s && s.mode === "sim"
+  const sim = s && s.mode === "sim";
+  $("chipMover").parentElement.style.display = sim ? "none" : "";
+  $("lobbyIntro").textContent = sim || choice.mover === "robot"
+    ? "You play White, the robot plays Black. Tap your move on this phone and the robot moves your piece too."
+    : "You play White, standing at the board. Make your move on the real board, take your hand away, then press DONE on this phone.";
+  $("lobbyNote").textContent = sim
     ? "The robot is in simulation mode: you'll tap your moves on this phone."
     : "Set up the pieces in the start position first: the camera checks the board when you press START.";
+  camWatch(false);
   show("vLobby");
 }
 
@@ -100,7 +115,9 @@ function renderGame(isPlayer) {
   const started = !!s.started;
   const sim = s.mode === "sim";
   const myTurn = started && !over && s.turn === "w" && !s.busy && !s.reading;
+  const tapMode = sim || !!s.phone_move;               // you tap your moves here (and, with the real robot, it moves them)
 
+  // cards
   $("robotSub").textContent = (s.engine || "Stockfish") + (s.settings ? " · " + s.settings.level : "");
   $("youName").textContent = isPlayer ? "You" : "Player";
   $("hint").textContent = isPlayer ? (s.hint || "") : (s.settings ? `${s.settings.minutes} min + ${s.settings.increment} s` : "");
@@ -112,6 +129,7 @@ function renderGame(isPlayer) {
   const pr = s.progress || [0, 1];
   $("progress").style.width = (s.busy && started ? Math.min(100, 100 * pr[0] / Math.max(1, pr[1])) : 0) + "%";
 
+  // panels
   panel("pIssue", isPlayer && s.read_issue && myTurn ? "Couldn't read your move: " + s.read_issue +
     ". Fix the board and press DONE again." : "");
   panel("pPrompt", s.prompt ? "x" : "");
@@ -120,14 +138,15 @@ function renderGame(isPlayer) {
   panel("pStartIssue", isPlayer && s.start_issue && !started ? "x" : "");
   if (s.start_issue) $("startIssueText").textContent = s.start_issue;
 
+  // buttons
   const main = $("btnMain"), res = $("btnResign");
   $("actions").style.display = over ? "none" : "";
   if (!started) {
     main.textContent = s.reading ? "Checking the board…" : "START";
     main.disabled = !!(s.reading || s.busy || s.start_issue);
     res.textContent = "Cancel"; res.disabled = !!s.reading;
-  } else if (sim) {
-    main.textContent = myTurn ? "Tap your move" : "Robot's turn";
+  } else if (tapMode) {
+    main.textContent = myTurn ? "Tap your move on the board" : (s.turn === "w" ? "Moving your piece…" : "Robot's turn");
     main.disabled = true;
     res.textContent = "Resign"; res.disabled = !!s.busy;
   } else {
@@ -138,7 +157,8 @@ function renderGame(isPlayer) {
   $("pOver").classList.toggle("show", !!over);
   if (over) $("overText").textContent = over.text;
 
-  renderBoard(s, isPlayer && sim && myTurn);
+  renderBoard(s, isPlayer && tapMode && myTurn);
+  camWatch(true);
   renderCaptured(s);
   renderEval(s.eval);
   renderMoves(s.moves || []);
@@ -154,6 +174,7 @@ function panel(id, text) {
 
 function li(t) { const e = document.createElement("li"); e.textContent = t; return e; }
 
+// ---------------------------------------------------------------- board
 const squares = {};
 (function buildBoard() {
   const b = $("board");
@@ -182,14 +203,14 @@ function renderBoard(s, canMove) {
     if (targets.includes(name)) cls += pieces[name] ? " ring" : " dot";
     q.el.className = cls;
     const p = pieces[name];
-    q.pc.textContent = p ? GLYPH[p.toLowerCase()] + TEXT_STYLE : "";
+    q.pc.textContent = p ? GLYPH[p.toLowerCase()] + VS : "";
     q.pc.className = "pc " + (p ? (p === p.toUpperCase() ? "w" : "b") : "");
   }
 }
 
 function tap(name) {
   const s = view && view.state;
-  if (!s || !view.you || s.mode !== "sim") return;
+  if (!s || !view.you || !(s.mode === "sim" || s.phone_move)) return;
   const legal = s.legal || [];
   if (!legal.length) return;
   if (sel && sel !== name) {
@@ -213,10 +234,10 @@ function renderCaptured(s) {
   const draw = (el, list) => el.replaceChildren(...list.map((p) => {
     const e = document.createElement("span");
     e.className = "pc " + (p === p.toUpperCase() ? "w" : "b"); e.style.fontSize = "20px";
-    e.textContent = GLYPH[p.toLowerCase()] + TEXT_STYLE; return e;
+    e.textContent = GLYPH[p.toLowerCase()] + VS; return e;
   }));
-  draw($("capRobot"), missing((p) => p === p.toUpperCase()));
-  draw($("capYou"), missing((p) => p === p.toLowerCase()));
+  draw($("capRobot"), missing((p) => p === p.toUpperCase()));   // your pieces the robot took
+  draw($("capYou"), missing((p) => p === p.toLowerCase()));     // robot pieces you took
 }
 
 function renderEval(ev) {
@@ -237,6 +258,7 @@ function renderMoves(sans) {
   $("moves").replaceChildren(...out);
 }
 
+// ---------------------------------------------------------------- clocks (smooth between updates)
 function fmt(sec) {
   sec = Math.max(0, sec);
   if (sec < 10) return sec.toFixed(1);
@@ -263,7 +285,9 @@ function tickClocks() {
 }
 setInterval(tickClocks, 100);
 
-const choice = { level: load("rc_level") || "Medium", minutes: +(load("rc_min") || 10), increment: +(load("rc_inc") || 0) };
+// ---------------------------------------------------------------- lobby + buttons
+const choice = { level: load("rc_level") || "Medium", minutes: +(load("rc_min") || 10), increment: +(load("rc_inc") || 0),
+  mover: load("rc_mover") || "robot" };
 function chips(id, key, num, store) {
   const box = $(id);
   for (const b of box.querySelectorAll("button")) {
@@ -277,8 +301,35 @@ function chips(id, key, num, store) {
 chips("chipLevel", "level", false, "rc_level");
 chips("chipMin", "minutes", true, "rc_min");
 chips("chipInc", "increment", true, "rc_inc");
+chips("chipMover", "mover", false, "rc_mover");
+$("chipMover").addEventListener("click", () => render());
 
-function start(force) { send({ type: "start", settings: choice, force: !!force }); }
+function start(force) {
+  send({ type: "start", settings: { level: choice.level, minutes: choice.minutes, increment: choice.increment,
+                                    phone_move: choice.mover !== "me" }, force: !!force });
+}
+
+// ---------------------------------------------------------------- camera picture (the laptop sends ~1 JPEG a second)
+let camSent = null, camUrl = null, camAt = 0;
+function camWatch(on) {
+  on = on && $("camBox").open;
+  if (on === camSent || !connected) return;
+  camSent = on; send({ type: "cam", on });
+  if (!on) { $("camImg").hidden = true; }
+}
+function showFrame(blob) {
+  const url = URL.createObjectURL(blob), img = $("camImg");
+  img.onload = () => { if (camUrl) URL.revokeObjectURL(camUrl); camUrl = url; };
+  img.src = url; img.hidden = false; camAt = performance.now();
+  $("camNote").textContent = "Top-down view, updated about once a second.";
+}
+$("camBox").addEventListener("toggle", () => camWatch(view && !$("vGame").hidden && $("vGame").classList.contains("show")));
+setInterval(() => {
+  if (camSent && performance.now() - camAt > 6000) {
+    $("camNote").textContent = "No camera picture right now (the robot may be in simulation or the camera is busy).";
+    $("camImg").hidden = true;
+  }
+}, 2000);
 
 $("btnStart").onclick = () => { inGame = true; start(false); };
 $("btnSpectate").onclick = () => { spectating = true; render(); };

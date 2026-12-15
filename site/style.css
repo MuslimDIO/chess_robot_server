@@ -116,3 +116,7 @@ details summary { cursor: pointer; color: var(--dim); font-size: .85rem; }
   background: #33363f; color: var(--fg); padding: 10px 16px; border-radius: 10px; transition: transform .25s;
   box-shadow: 0 6px 24px #0008; z-index: 10; }
 .toast.show { transform: translateX(-50%) translateY(0); }
+
+/* camera picture */
+.cam img { display: block; width: 100%; margin-top: 8px; border-radius: 8px; background: #000; }
+.cam p { margin: 8px 0 0; font-size: .8rem; }

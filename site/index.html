@@ -18,12 +18,14 @@
 </header>
 
 <main>
+  <!-- connecting / robot offline -->
   <section class="view card center" id="vWait">
     <div class="big-glyph">♚&#xFE0E;</div>
     <h1 id="waitTitle">Connecting…</h1>
     <p class="dim" id="waitText">Reaching the robot.</p>
   </section>
 
+  <!-- someone else is playing -->
   <section class="view card center" id="vBusy">
     <div class="big-glyph">♚&#xFE0E;</div>
     <h1>There's a game in progress right now</h1>
@@ -31,10 +33,17 @@
     <button class="btn primary wide" id="btnSpectate">Spectate</button>
   </section>
 
+  <!-- start a game -->
   <section class="view card" id="vLobby">
     <h1>Play the robot</h1>
-    <p class="dim">You play White, standing at the board. The robot plays Black. Make your move on the real board,
-      take your hand away, then press <b>DONE</b> on this phone.</p>
+    <p class="dim" id="lobbyIntro">You play White. The robot plays Black.</p>
+    <div class="field">
+      <div class="label">Your moves</div>
+      <div class="chips" id="chipMover">
+        <button data-v="robot" class="on">Tap on the phone, robot moves them</button>
+        <button data-v="me">I move on the real board, then DONE</button>
+      </div>
+    </div>
     <div class="field">
       <div class="label">Difficulty</div>
       <div class="chips" id="chipLevel">
@@ -62,6 +71,7 @@
     <button class="btn primary wide xl" id="btnStart">START</button>
   </section>
 
+  <!-- the game (player and spectators) -->
   <section class="view" id="vGame">
     <div class="badge" id="specBadge">Spectating · <span id="specCount">0</span> watching</div>
 
@@ -105,6 +115,12 @@
       <h1 id="overText"></h1>
       <button class="btn primary wide" id="btnAgain">Play the robot</button>
     </div>
+
+    <details class="card cam" id="camBox" open>
+      <summary>Camera</summary>
+      <img id="camImg" alt="" hidden>
+      <p class="dim" id="camNote">Waiting for the camera picture…</p>
+    </details>
 
     <details class="card moves" open>
       <summary>Moves</summary>
