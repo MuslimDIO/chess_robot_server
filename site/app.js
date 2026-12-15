@@ -16,6 +16,7 @@ let inGame = false;                         // currently on the game screen (sta
 let wasPlayer = false;                      // this phone played the game now on screen
 let sel = null;                             // selected square (simulation: tap to move)
 let retry = 1000;
+let modePending = null, modeAt = 0;        // move mode we asked the robot to switch to (until its state confirms)
 
 function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function save(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { } }
@@ -96,8 +97,8 @@ function render() {
   }
   const sim = s && s.mode === "sim";
   $("chipMover").parentElement.style.display = sim ? "none" : "";
-  $("lobbyIntro").textContent = sim || choice.mover === "robot"
-    ? "You play White, the robot plays Black. Tap your move on this phone and the robot moves your piece too."
+  $("lobbyIntro").textContent = sim || choice.mover !== "me"
+    ? "You play White, the robot plays Black. Tap your move on this phone and the robot moves your piece on the real board for you."
     : "You play White, standing at the board. Make your move on the real board, take your hand away, then press DONE on this phone.";
   $("lobbyNote").textContent = sim
     ? "The robot is in simulation mode: you'll tap your moves on this phone."
@@ -130,7 +131,7 @@ function renderGame(isPlayer) {
   $("progress").style.width = (s.busy && started ? Math.min(100, 100 * pr[0] / Math.max(1, pr[1])) : 0) + "%";
 
   // panels
-  panel("pIssue", isPlayer && s.read_issue && myTurn ? "Couldn't read your move: " + s.read_issue +
+  panel("pIssue", isPlayer && !tapMode && s.read_issue && myTurn ? "Couldn't read your move: " + s.read_issue +
     ". Fix the board and press DONE again." : "");
   panel("pPrompt", s.prompt ? "x" : "");
   if (s.prompt) { $("promptText").textContent = s.prompt.text; $("btnPromptOk").style.display = isPlayer ? "" : "none"; }
@@ -156,6 +157,15 @@ function renderGame(isPlayer) {
   }
   $("pOver").classList.toggle("show", !!over);
   if (over) $("overText").textContent = over.text;
+
+  // move-mode toggle (player only, real robot only, while a game runs)
+  if (modePending !== null && (!!s.phone_move === modePending || performance.now() - modeAt > 5000)) modePending = null;
+  $("modeBar").style.display = isPlayer && !sim && started && !over ? "" : "none";
+  $("modeText").textContent = s.phone_move ? "Your moves: tap on the phone, the robot moves them"
+                                           : "Your moves: on the real board, then DONE";
+  const mb = $("btnMode");
+  mb.textContent = modePending !== null ? "Switching…" : (s.phone_move ? "Move by hand instead" : "Tap on phone instead");
+  mb.disabled = !myTurn || modePending !== null || !view.robot_online;
 
   renderBoard(s, isPlayer && tapMode && myTurn);
   camWatch(true);
@@ -336,12 +346,21 @@ $("btnSpectate").onclick = () => { spectating = true; render(); };
 $("btnMain").onclick = () => {
   const s = view && view.state;
   if (!s) return;
-  if (!s.started) start(false); else send({ type: "done" });
+  if (!s.started) start(false);
+  else if (s.mode !== "sim" && !s.phone_move) send({ type: "done" });   // DONE only in move-by-hand mode
 };
 $("btnResign").onclick = () => {
   const s = view && view.state;
   if (s && !s.started) { send({ type: "cancel" }); inGame = false; return; }
   if (confirm("Resign this game?")) send({ type: "resign" });
+};
+$("btnMode").onclick = () => {
+  const s = view && view.state;
+  if (!s || !view.you || s.mode === "sim" || modePending !== null) return;
+  modePending = !s.phone_move; modeAt = performance.now(); sel = null;
+  send({ type: "mode", phone_move: modePending });
+  renderGame(true);
+  setTimeout(() => { if (modePending !== null) render(); }, 5200);   // un-stick the button if no reply came
 };
 $("btnPromptOk").onclick = () => send({ type: "prompt_ok" });
 $("btnRecheck").onclick = () => start(false);

@@ -10,7 +10,7 @@ Phones and the robot laptop both connect here over a WebSocket at /ws. nginx ser
 The relay keeps:
   * the robot connection (authenticated with ROBOT_KEY) and the latest game state it sent;
   * ONE player: whoever pressed START gets a secret token (kept in the phone's localStorage). Only that phone can
-    press DONE / Resign / make moves. Everyone else gets "game in progress - spectate?" and a read-only view.
+    press DONE / Resign / make moves / switch the move mode. Everyone else gets "game in progress - spectate?" and a read-only view.
   * the player slot is freed when the game ends, or when a claimed game never started (timeout / player gone).
 
 Needs: Python 3.10+, websockets >= 13 (new asyncio API).
@@ -33,7 +33,7 @@ from websockets.http11 import Response
 CLAIM_TIMEOUT = 180       # s: a claimed game that never starts is released
 PLAYER_GRACE = 60         # s: claimed-but-not-started and the player's phone is gone -> released
 LEVELS = ("Beginner", "Easy", "Medium", "Hard", "Expert")
-PHONE_CMDS = ("done", "resign", "move", "cancel", "prompt_ok")
+PHONE_CMDS = ("done", "resign", "move", "cancel", "prompt_ok", "mode")
 FRAME_MAX_AGE = 10        # s: a camera picture older than this is not sent to a phone that just joined
 
 log = logging.getLogger("relay")
@@ -188,7 +188,7 @@ class Relay:
             settings = {"level": st.get("level") if st.get("level") in LEVELS else "Medium",
                         "minutes": min(60, max(1, int(st.get("minutes", 10)))),
                         "increment": min(30, max(0, int(st.get("increment", 0)))),
-                        "phone_move": bool(st.get("phone_move", True))}
+                        "phone_move": bool(st.get("phone_move", False))}
             if not is_player:
                 token = secrets.token_urlsafe(18)
                 self.player = token
@@ -206,6 +206,8 @@ class Relay:
             cmd = {"type": "cmd", "cmd": kind}
             if kind == "move":
                 cmd["uci"] = str(msg.get("uci", ""))[:5]
+            elif kind == "mode":                                 # switch tap-on-phone <-> move-by-hand mid-game
+                cmd["phone_move"] = bool(msg.get("phone_move"))
             await self.to_robot(cmd)
             if kind == "cancel" and not self.game_running():
                 self.release("cancelled before start")
